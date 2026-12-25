@@ -451,6 +451,9 @@ CRITICAL RULES:
 - Pick speakers ONLY from this list: ${params.allowedSpeakers.join(", ")}.
 - Produce exactly ${params.beatCount} dramatic beats.`;
 
+  const needsReasoningOff =
+    modelUsed === "sarvam-105b" || modelUsed.startsWith("deepseekv4.1");
+
   const res = await fetch(`${SARVAM_BASE}/v2/chat/completions`, {
     method: "POST",
     headers: {
@@ -459,8 +462,9 @@ CRITICAL RULES:
     },
     body: JSON.stringify({
       model: modelUsed,
-      temperature: 0.7,
+      temperature: modelUsed === "sarvam-105b" ? 0.6 : 0.7,
       max_tokens: 1800,
+      ...(needsReasoningOff ? { reasoning_effort: "none" } : {}),
       messages: [
         { role: "system", content: systemPrompt },
         {
@@ -1425,7 +1429,8 @@ export async function summarizeFeedbackWithSarvam105B(params: {
     body: JSON.stringify({
       model: "sarvam-105b",
       temperature: 0.3,
-      max_tokens: 700,
+      max_tokens: 900,
+      reasoning_effort: "none",
       messages: [
         {
           role: "system",
