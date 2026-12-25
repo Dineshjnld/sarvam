@@ -1,5 +1,6 @@
 export interface ResolvedSarvamConfig {
   apiKey: string;
+  usingServerKey: boolean;
   betaModelId: string;
   flashModelId: string;
 }
@@ -9,6 +10,7 @@ export function resolveSarvamConfig(headers?: Headers): ResolvedSarvamConfig {
   const headerBeta = headers?.get("x-sarvam-beta-model")?.trim() ?? "";
 
   const apiKey = headerKey || process.env.SARVAM_API_KEY?.trim() || "";
+  const usingServerKey = headerKey.length === 0 && apiKey.length > 0;
   const rawEnvBeta = process.env.SARVAM_BETA_TTS_MODEL?.trim() || "";
   const envBeta =
     rawEnvBeta === "your-early-access-tts-model-id" ? "" : rawEnvBeta;
@@ -17,7 +19,7 @@ export function resolveSarvamConfig(headers?: Headers): ResolvedSarvamConfig {
   const flashModelId =
     process.env.SARVAM_FLASH_TTS_MODEL?.trim() || "bulbul:v4-flash";
 
-  return { apiKey, betaModelId, flashModelId };
+  return { apiKey, usingServerKey, betaModelId, flashModelId };
 }
 
 export function isConfigConfigured(config: ResolvedSarvamConfig): {

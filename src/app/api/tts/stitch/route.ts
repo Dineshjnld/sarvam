@@ -18,19 +18,34 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+  if (rawClips.length > 12) {
+    return NextResponse.json(
+      { error: "Stitching is limited to at most 12 clips per request." },
+      { status: 400 }
+    );
+  }
 
   try {
+    let totalBytes = 0;
     const clips = rawClips.map((c) => {
       const obj = c as Record<string, unknown>;
       const audioBase64 =
         typeof obj.audioBase64 === "string" ? obj.audioBase64 : "";
       const pauseAfterMs =
         typeof obj.pauseAfterMs === "number" ? obj.pauseAfterMs : 350;
+      const buffer = Buffer.from(audioBase64, "base64");
+      totalBytes += buffer.length;
       return {
-        buffer: Buffer.from(audioBase64, "base64"),
+        buffer,
         pauseAfterMs,
       };
     });
+    if (totalBytes > 15 * 1024 * 1024) {
+      return NextResponse.json(
+        { error: "Total audio payload exceeds the 15 MB stitching limit." },
+        { status: 413 }
+      );
+    }
 
     const stitched = stitchWavBuffers(clips, 350);
     const acousticMetrics = analyzeWavBuffer(stitched.buffer);

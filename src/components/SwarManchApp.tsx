@@ -31,9 +31,23 @@ export function SwarManchApp() {
     betaModelId: "",
     activeDictId: "",
   });
-  const [health, setHealth] = useState({
+  const [health, setHealth] = useState<{
+    hasServerApiKey: boolean;
+    hasBetaModelConfigured: boolean;
+    usingOwnApiKey: boolean;
+    flashModel: string;
+    demoPolicy?: {
+      mode: "restricted" | "byok-only" | "full";
+      maxServerTtsChars: number;
+      maxServerTtsTakes: number;
+      maxServerTtsRequestsPerDay: number;
+      cooldownSeconds: number;
+      remainingDemoRequests: number | null;
+    };
+  }>({
     hasServerApiKey: false,
     hasBetaModelConfigured: false,
+    usingOwnApiKey: false,
     flashModel: "bulbul:v4-flash",
   });
 
@@ -43,6 +57,7 @@ export function SwarManchApp() {
   const [runs, setRuns] = useState<TelemetryRun[]>([]);
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [demoBannerDismissed, setDemoBannerDismissed] = useState(false);
 
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const panelRefs = useRef<Partial<Record<TabId, HTMLDivElement | null>>>({});
@@ -82,7 +97,9 @@ export function SwarManchApp() {
         setHealth({
           hasServerApiKey: Boolean(data.hasServerApiKey),
           hasBetaModelConfigured: Boolean(data.hasBetaModelConfigured),
+          usingOwnApiKey: Boolean(data.usingOwnApiKey),
           flashModel: String(data.flashModel ?? "bulbul:v4-flash"),
+          demoPolicy: data.demoPolicy,
         });
       })
       .catch(() => {
@@ -91,7 +108,7 @@ export function SwarManchApp() {
     return () => {
       active = false;
     };
-  }, [settings]);
+  }, [settings, runs.length]);
 
   // Sync hidden="until-found" find-in-page beforematch events
   useEffect(() => {
@@ -148,7 +165,14 @@ export function SwarManchApp() {
     }
   };
 
-  const isKeyReady = health.hasServerApiKey || settings.apiKey.trim().length > 0;
+  const hasOwnKey = settings.apiKey.trim().length > 0;
+  const demoPolicy = health.demoPolicy;
+  const isRestrictedDemo =
+    !hasOwnKey &&
+    health.hasServerApiKey &&
+    demoPolicy?.mode === "restricted";
+  const isByokOnly = !hasOwnKey && demoPolicy?.mode === "byok-only";
+  const isKeyReady = hasOwnKey || (health.hasServerApiKey && !isByokOnly);
   const isBetaReady =
     health.hasBetaModelConfigured || settings.betaModelId.trim().length > 0;
 
@@ -178,15 +202,32 @@ export function SwarManchApp() {
             <span className="status-chip ready" title="All 11 Sarvam products wired end-to-end">
               11 / 11 Sarvam Products
             </span>
-            <span
-              className={`status-chip ${isKeyReady && isBetaReady ? "ready" : "warn"}`}
-            >
-              {isKeyReady && isBetaReady
-                ? "API Ready"
-                : !isKeyReady
-                ? "Key Needed"
-                : "Beta Model ID Needed"}
-            </span>
+            {isRestrictedDemo ? (
+              <button
+                type="button"
+                className="status-chip warn"
+                style={{ cursor: "pointer", fontFamily: "inherit" }}
+                title="Public demo limits shared API access to 3 short TTS previews/day. Click to add your own Sarvam API key."
+                onClick={() => setSettingsOpen(true)}
+              >
+                Demo Limit ({demoPolicy.remainingDemoRequests ?? 0}/
+                {demoPolicy.maxServerTtsRequestsPerDay} TTS) · Add Key
+              </button>
+            ) : (
+              <span
+                className={`status-chip ${isKeyReady && isBetaReady ? "ready" : "warn"}`}
+              >
+                {hasOwnKey
+                  ? "Own Key · Full Access"
+                  : isByokOnly
+                  ? "Own Key Needed"
+                  : isKeyReady && isBetaReady
+                  ? "API Ready"
+                  : !isKeyReady
+                  ? "Key Needed"
+                  : "Beta Model ID Needed"}
+              </span>
+            )}
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -210,6 +251,49 @@ export function SwarManchApp() {
         <div className="visually-hidden" aria-live="polite" aria-atomic="true">
           {statusMessage}
         </div>
+
+        {isRestrictedDemo && !demoBannerDismissed ? (
+          <div
+            role="note"
+            className="panel-sunken"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "0.75rem",
+              flexWrap: "wrap",
+              marginBlockEnd: "0.85rem",
+              padding: "0.65rem 0.9rem",
+              fontSize: "0.85rem",
+            }}
+          >
+            <span>
+              Public demo mode limits shared API usage to{" "}
+              <strong>
+                {demoPolicy.maxServerTtsRequestsPerDay} short TTS previews/day
+              </strong>{" "}
+              (&le;{demoPolicy.maxServerTtsChars} chars,{" "}
+              {demoPolicy.maxServerTtsTakes} take, REST only). Add your own
+              Sarvam API key in{" "}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ padding: "0 0.25rem", textDecoration: "underline" }}
+                onClick={() => setSettingsOpen(true)}
+              >
+                Settings
+              </button>{" "}
+              to unlock all 11 products.
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setDemoBannerDismissed(true)}
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : null}
 
         {errorMessage ? (
           <div role="alert" className="alert-banner">

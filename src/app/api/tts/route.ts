@@ -3,6 +3,10 @@ import {
   synthesizeTtsRest,
   synthesizeTtsStream,
 } from "@/lib/sarvam/client";
+import {
+  createAccessDeniedResponse,
+  guardServerApiAccess,
+} from "@/lib/sarvam/access-guard";
 import { resolveSarvamConfig } from "@/lib/sarvam/config";
 import { isValidLanguageCode } from "@/lib/sarvam/languages";
 import type { TakeResult } from "@/lib/types";
@@ -96,6 +100,14 @@ export async function POST(req: Request) {
       ? body.dictId.trim()
       : undefined;
 
+  const guard = guardServerApiAccess(req, config, "tts", {
+    textLength: text.trim().length,
+    takes,
+    transport,
+    hasDictId: Boolean(dictId),
+  });
+  if (!guard.allowed) return createAccessDeniedResponse(guard);
+
   const fn = transport === "stream" ? synthesizeTtsStream : synthesizeTtsRest;
 
   // Execute multi-takes sequentially to avoid unnecessary 429 rate limits on beta access
@@ -119,5 +131,15 @@ export async function POST(req: Request) {
     results.push(res);
   }
 
-  return NextResponse.json({ takes: results });
+  const response = NextResponse.json({ takes: results });
+  if (guard.setCookieHeader) {
+    response.headers.set("Set-Cookie", guard.setCookieHeader);
+  }
+  if (typeof guard.remaining === "number") {
+    response.headers.set(
+      "X-SwarManch-Demo-Remaining",
+      String(guard.remaining)
+    );
+  }
+  return response;
 }

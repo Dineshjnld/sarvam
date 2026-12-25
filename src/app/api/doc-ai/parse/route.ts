@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { parseDocumentWithDocAi, pollDocAiJob } from "@/lib/sarvam/client";
+import {
+  createAccessDeniedResponse,
+  guardServerApiAccess,
+} from "@/lib/sarvam/access-guard";
 import { resolveSarvamConfig } from "@/lib/sarvam/config";
 import { isValidLanguageCode } from "@/lib/sarvam/languages";
 
@@ -13,6 +17,8 @@ export async function GET(req: Request) {
       { status: 401 }
     );
   }
+  const guard = guardServerApiAccess(req, config, "doc-ai");
+  if (!guard.allowed) return createAccessDeniedResponse(guard);
   const url = new URL(req.url);
   const jobId = url.searchParams.get("jobId")?.trim() || "";
   if (!jobId) {
@@ -43,6 +49,8 @@ export async function POST(req: Request) {
       { status: 401 }
     );
   }
+  const guard = guardServerApiAccess(req, config, "doc-ai");
+  if (!guard.allowed) return createAccessDeniedResponse(guard);
 
   let form: FormData;
   try {

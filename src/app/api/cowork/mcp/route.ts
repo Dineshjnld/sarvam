@@ -5,6 +5,7 @@ import {
   synthesizeTtsRest,
   transcribeWithSaaras,
 } from "@/lib/sarvam/client";
+import { guardServerApiAccess } from "@/lib/sarvam/access-guard";
 import { resolveSarvamConfig } from "@/lib/sarvam/config";
 import { isValidLanguageCode } from "@/lib/sarvam/languages";
 import { VOICE_CATALOG } from "@/lib/sarvam/voices";
@@ -181,6 +182,17 @@ export async function POST(req: Request) {
                 text: "Server missing SARVAM_API_KEY or SARVAM_BETA_TTS_MODEL.",
               },
             ],
+          },
+        });
+      }
+      const guard = guardServerApiAccess(req, config, "cowork-mcp-synth");
+      if (!guard.allowed) {
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            isError: true,
+            content: [{ type: "text", text: guard.error }],
           },
         });
       }

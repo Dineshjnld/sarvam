@@ -146,3 +146,241 @@ test("buildFeedbackDossierMarkdown redacts API keys, preview URLs, and unrelease
   assert.ok(md.includes("$SARVAM_API_KEY"));
   assert.ok(md.includes("$SARVAM_BETA_TTS_MODEL"));
 });
+import {
+  DEMO_QUOTA_COOKIE,
+  getDemoPolicySummary,
+  guardServerApiAccess,
+  MAX_SERVER_TTS_CHARS,
+  MAX_SERVER_TTS_REQUESTS_PER_DAY,
+  resetAccessGuardStateForTests,
+  SERVER_TTS_COOLDOWN_SEC,
+  type GuardedEndpoint,
+} from "../src/lib/sarvam/access-guard";
+
+test("guardServerApiAccess enforces smallest-level limits in restricted mode and allows BYOK", () => {
+  const prevMode = process.env.SARVAM_DEMO_MODE;
+  const prevKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_DEMO_MODE = "restricted";
+  process.env.SARVAM_API_KEY = "test-server-key-for-hmac";
+  resetAccessGuardStateForTests();
+
+  try {
+    const serverCfg = {
+      apiKey: "test-server-key-for-hmac",
+      usingServerKey: true,
+      betaModelId: "beta-placeholder",
+      flashModelId: "bulbul:v4-flash",
+    };
+    const byokCfg = {
+      apiKey: "visitor-key",
+      usingServerKey: false,
+      betaModelId: "beta-placeholder",
+      flashModelId: "bulbul:v4-flash",
+    };
+
+    const makeReq = (headers: Record<string, string> = {}) =>
+      new Request("https://swarmanch.vercel.app/api/tts", {
+        method: "POST",
+        headers: {
+          host: "swarmanch.vercel.app",
+          "x-forwarded-for": "203.0.113.10",
+          ...headers,
+        },
+      });
+
+    // 1. All 14 non-TTS endpoints are blocked on the shared server key
+    const blockedEndpoints: GuardedEndpoint[] = [
+      "script-generate",
+      "script-localize",
+      "qa-verify",
+      "stt",
+      "dictate",
+      "doc-ai",
+      "voice-agent",
+      "content-studio-voices",
+      "content-studio-clone",
+      "content-studio-watermark",
+      "cowork-agents",
+      "cowork-mcp-synth",
+      "pronunciation",
+      "feedback-summarize",
+    ];
+    for (const ep of blockedEndpoints) {
+      const denied = guardServerApiAccess(makeReq({ origin: "https://swarmanch.vercel.app" }), serverCfg, ep);
+      assert.equal(denied.allowed, false, `Expected ${ep} to be blocked`);
+      if (!denied.allowed) {
+        assert.equal(denied.status, 403);
+        assert.equal(denied.code, "PUBLIC_DEMO_RESTRICTED");
+      }
+      // Visitor BYOK always allowed
+      assert.equal(guardServerApiAccess(makeReq(), byokCfg, ep).allowed, true);
+    }
+
+    // 2. Cross-origin / missing Origin rejected on server-key TTS
+    const noOrigin = guardServerApiAccess(makeReq(), serverCfg, "tts", {
+      textLength: 40,
+      takes: 1,
+      transport: "rest",
+      hasDictId: false,
+    });
+    assert.equal(noOrigin.allowed, false);
+    if (!noOrigin.allowed) {
+      assert.equal(noOrigin.status, 403);
+      assert.equal(noOrigin.code, "CROSS_ORIGIN_BLOCKED");
+    }
+
+    const browserHeaders = { origin: "https://swarmanch.vercel.app" };
+
+    // 3. TTS parameter caps (>140 chars, >1 take, stream, dictId)
+    assert.equal(
+      guardServerApiAccess(makeReq(browserHeaders), serverCfg, "tts", {
+        textLength: MAX_SERVER_TTS_CHARS + 1,
+        takes: 1,
+        transport: "rest",
+        hasDictId: false,
+      }).allowed,
+      false
+    );
+    assert.equal(
+      guardServerApiAccess(makeReq(browserHeaders), serverCfg, "tts", {
+        textLength: 40,
+        takes: 2,
+        transport: "rest",
+        hasDictId: false,
+      }).allowed,
+      false
+    );
+    assert.equal(
+      guardServerApiAccess(makeReq(browserHeaders), serverCfg, "tts", {
+        textLength: 40,
+        takes: 1,
+        transport: "stream",
+        hasDictId: false,
+      }).allowed,
+      false
+    );
+    assert.equal(
+      guardServerApiAccess(makeReq(browserHeaders), serverCfg, "tts", {
+        textLength: 40,
+        takes: 1,
+        transport: "rest",
+        hasDictId: true,
+      }).allowed,
+      false
+    );
+
+    // 4. Tampered quota cookie is treated as exhausted (429)
+    const tampered = guardServerApiAccess(
+      makeReq({
+        ...browserHeaders,
+        cookie: `${DEMO_QUOTA_COOKIE}=2026-12-25.0.${"a".repeat(64)}`,
+      }),
+      serverCfg,
+      "tts",
+      { textLength: 40, takes: 1, transport: "rest", hasDictId: false },
+      1_798_210_000_000
+    );
+    assert.equal(tampered.allowed, false);
+    if (!tampered.allowed) {
+      assert.equal(tampered.status, 429);
+      assert.equal(tampered.code, "DEMO_QUOTA_EXHAUSTED");
+    }
+
+    // 5. Allowed TTS requests enforce cooldown and 3/day quota
+    const baseMs = 1_798_210_000_000;
+    const r1 = guardServerApiAccess(
+      makeReq(browserHeaders),
+      serverCfg,
+      "tts",
+      { textLength: 40, takes: 1, transport: "rest", hasDictId: false },
+      baseMs
+    );
+    assert.equal(r1.allowed, true);
+    if (r1.allowed) {
+      assert.equal(r1.remaining, MAX_SERVER_TTS_REQUESTS_PER_DAY - 1);
+      assert.ok(r1.setCookieHeader?.includes(`${DEMO_QUOTA_COOKIE}=`));
+    }
+
+    // Immediate retry hits cooldown
+    const tooFast = guardServerApiAccess(
+      makeReq(browserHeaders),
+      serverCfg,
+      "tts",
+      { textLength: 40, takes: 1, transport: "rest", hasDictId: false },
+      baseMs + 2_000
+    );
+    assert.equal(tooFast.allowed, false);
+    if (!tooFast.allowed) {
+      assert.equal(tooFast.status, 429);
+      assert.equal(tooFast.code, "DEMO_COOLDOWN");
+    }
+
+    // Next 2 spaced requests exhaust daily cap
+    const stepMs = (SERVER_TTS_COOLDOWN_SEC + 1) * 1000;
+    const r2 = guardServerApiAccess(
+      makeReq(browserHeaders),
+      serverCfg,
+      "tts",
+      { textLength: 40, takes: 1, transport: "rest", hasDictId: false },
+      baseMs + stepMs
+    );
+    assert.equal(r2.allowed, true);
+    const r3 = guardServerApiAccess(
+      makeReq(browserHeaders),
+      serverCfg,
+      "tts",
+      { textLength: 40, takes: 1, transport: "rest", hasDictId: false },
+      baseMs + stepMs * 2
+    );
+    assert.equal(r3.allowed, true);
+
+    const r4 = guardServerApiAccess(
+      makeReq(browserHeaders),
+      serverCfg,
+      "tts",
+      { textLength: 40, takes: 1, transport: "rest", hasDictId: false },
+      baseMs + stepMs * 3
+    );
+    assert.equal(r4.allowed, false);
+    if (!r4.allowed) {
+      assert.equal(r4.status, 429);
+      assert.equal(r4.code, "DEMO_QUOTA_EXHAUSTED");
+    }
+
+    // Summary reflects remaining=0 for that IP
+    const summary = getDemoPolicySummary(
+      new Headers({ "x-forwarded-for": "203.0.113.10" }),
+      baseMs + stepMs * 3
+    );
+    assert.equal(summary.remainingDemoRequests, 0);
+
+    // 6. byok-only mode blocks even TTS on server key
+    process.env.SARVAM_DEMO_MODE = "byok-only";
+    const byokOnlyRes = guardServerApiAccess(
+      makeReq({ ...browserHeaders, "x-forwarded-for": "203.0.113.99" }),
+      serverCfg,
+      "tts",
+      { textLength: 20, takes: 1, transport: "rest", hasDictId: false },
+      baseMs
+    );
+    assert.equal(byokOnlyRes.allowed, false);
+    if (!byokOnlyRes.allowed) {
+      assert.equal(byokOnlyRes.code, "BYOK_REQUIRED");
+    }
+    assert.equal(
+      guardServerApiAccess(makeReq(), byokCfg, "tts", {
+        textLength: 20,
+        takes: 1,
+        transport: "rest",
+        hasDictId: false,
+      }).allowed,
+      true
+    );
+  } finally {
+    if (prevMode === undefined) delete process.env.SARVAM_DEMO_MODE;
+    else process.env.SARVAM_DEMO_MODE = prevMode;
+    if (prevKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = prevKey;
+    resetAccessGuardStateForTests();
+  }
+});

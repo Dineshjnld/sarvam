@@ -3,6 +3,10 @@ import {
   createPronunciationDictionary,
   listPronunciationDictionaries,
 } from "@/lib/sarvam/client";
+import {
+  createAccessDeniedResponse,
+  guardServerApiAccess,
+} from "@/lib/sarvam/access-guard";
 import { resolveSarvamConfig } from "@/lib/sarvam/config";
 
 export async function GET(req: Request) {
@@ -13,6 +17,8 @@ export async function GET(req: Request) {
       { status: 401 }
     );
   }
+  const guard = guardServerApiAccess(req, config, "pronunciation");
+  if (!guard.allowed) return createAccessDeniedResponse(guard);
 
   try {
     const res = await listPronunciationDictionaries(config.apiKey);
@@ -38,6 +44,8 @@ export async function POST(req: Request) {
       { status: 401 }
     );
   }
+  const guard = guardServerApiAccess(req, config, "pronunciation");
+  if (!guard.allowed) return createAccessDeniedResponse(guard);
 
   let body: Record<string, unknown>;
   try {

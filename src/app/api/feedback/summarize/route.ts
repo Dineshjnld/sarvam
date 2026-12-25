@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { summarizeFeedbackWithSarvam105B } from "@/lib/sarvam/client";
+import {
+  createAccessDeniedResponse,
+  guardServerApiAccess,
+} from "@/lib/sarvam/access-guard";
 import { resolveSarvamConfig } from "@/lib/sarvam/config";
 
 export const maxDuration = 60;
@@ -12,6 +16,8 @@ export async function POST(req: Request) {
       { status: 401 }
     );
   }
+  const guard = guardServerApiAccess(req, config, "feedback-summarize");
+  if (!guard.allowed) return createAccessDeniedResponse(guard);
 
   let body: Record<string, unknown>;
   try {

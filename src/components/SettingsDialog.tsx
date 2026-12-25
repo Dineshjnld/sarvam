@@ -3,10 +3,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { SessionSettings } from "@/lib/types";
 
+interface DemoPolicy {
+  mode: "restricted" | "byok-only" | "full";
+  maxServerTtsChars: number;
+  maxServerTtsTakes: number;
+  maxServerTtsRequestsPerDay: number;
+  cooldownSeconds: number;
+  remainingDemoRequests: number | null;
+}
+
 interface HealthStatus {
   hasServerApiKey: boolean;
   hasBetaModelConfigured: boolean;
+  usingOwnApiKey?: boolean;
   flashModel: string;
+  demoPolicy?: DemoPolicy;
 }
 
 interface SettingsDialogProps {
@@ -140,6 +151,17 @@ export function SettingsDialog({
             {health.hasBetaModelConfigured ? "Configured" : "Needs ID"}
           </span>
           <span className="badge">Baseline: {health.flashModel}</span>
+          {settings.apiKey.trim() || health.usingOwnApiKey ? (
+            <span className="badge badge-ok">Full Access (Own Key)</span>
+          ) : health.demoPolicy?.mode === "byok-only" ? (
+            <span className="badge badge-warn">BYOK Only — Own Key Required</span>
+          ) : health.demoPolicy?.mode === "restricted" ? (
+            <span className="badge badge-warn">
+              Public Demo: {health.demoPolicy.remainingDemoRequests ?? 0}/
+              {health.demoPolicy.maxServerTtsRequestsPerDay} TTS previews/day (&le;
+              {health.demoPolicy.maxServerTtsChars} chars)
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -149,7 +171,9 @@ export function SettingsDialog({
             Sarvam API Key (session override)
           </label>
           <span id="sarvam-key-hint" className="field-hint">
-            Leave blank if <code>SARVAM_API_KEY</code> is set in <code>.env.local</code>.
+            Enter your own Sarvam API key (kept only in{" "}
+            <code>sessionStorage</code>) to unlock all 11 Sarvam products without
+            public demo limits.
           </span>
           <div style={{ display: "flex", gap: "0.5rem" }}>
             <input

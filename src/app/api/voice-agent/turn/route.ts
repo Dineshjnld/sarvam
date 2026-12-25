@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { runVoiceAgentTurn } from "@/lib/sarvam/client";
+import {
+  createAccessDeniedResponse,
+  guardServerApiAccess,
+} from "@/lib/sarvam/access-guard";
 import { resolveSarvamConfig } from "@/lib/sarvam/config";
 import { isValidLanguageCode } from "@/lib/sarvam/languages";
 
@@ -13,6 +17,8 @@ export async function POST(req: Request) {
       { status: 401 }
     );
   }
+  const guard = guardServerApiAccess(req, config, "voice-agent");
+  if (!guard.allowed) return createAccessDeniedResponse(guard);
 
   const contentType = req.headers.get("content-type") ?? "";
 
