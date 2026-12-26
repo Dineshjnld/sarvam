@@ -12,7 +12,11 @@ import {
 import { EMOTION_TAGS, SOUND_TAGS } from "@/lib/sarvam/tags";
 import { VOICE_CATALOG } from "@/lib/sarvam/voices";
 import { chunkExpressiveScript } from "@/lib/tts/chunker";
-import { lintExpressiveScript } from "@/lib/tts/tag-linter";
+import {
+  AUTO_FIXABLE_ISSUE_CODES,
+  autoFixExpressiveScript,
+  lintExpressiveScript,
+} from "@/lib/tts/tag-linter";
 import type {
   AcousticMetrics,
   DictateResult,
@@ -1103,6 +1107,25 @@ export function DirectorStudio({
                 >
                   {isFlashBusy ? "Running Flash..." : "A/B Compare vs Bulbul v4 Flash"}
                 </button>
+                {lint.issues.some((issue) =>
+                  AUTO_FIXABLE_ISSUE_CODES.has(issue.code)
+                ) ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      const { fixed, changes } = autoFixExpressiveScript(beat.text);
+                      if (changes > 0) {
+                        updateBeat(beat.id, { text: fixed });
+                        onAnnounce(
+                          `Auto-fixed ${changes} tag issue${changes > 1 ? "s" : ""} in beat ${idx + 1}.`
+                        );
+                      }
+                    }}
+                  >
+                    Auto-Fix Tags
+                  </button>
+                ) : null}
                 {lint.charCount > 300 ? (
                   <button
                     type="button"

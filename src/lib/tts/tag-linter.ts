@@ -221,3 +221,62 @@ export function lintExpressiveScript(
     issues,
   };
 }
+
+export const AUTO_FIXABLE_ISSUE_CODES = new Set<string>([
+  "TAG_CASE",
+  "SOUND_TAG_CASE",
+  "CLOSED_SOUND_TAG",
+  "SSML_UNSUPPORTED",
+  "HTML_UNSUPPORTED",
+]);
+
+export function autoFixExpressiveScript(text: string): {
+  fixed: string;
+  changes: number;
+} {
+  let changes = 0;
+
+  let out = text.replace(/<([^>]*)>/g, (match, rawInner: string) => {
+    const inner = rawInner.trim();
+    const isClosing = inner.startsWith("/");
+    const name = isClosing ? inner.slice(1).trim() : inner;
+    const lower = name.toLowerCase();
+
+    if (EMOTION_TAG_SET.has(name)) return match;
+    if (EMOTION_TAG_SET.has(lower)) {
+      changes += 1;
+      return isClosing ? `</${lower}>` : `<${lower}>`;
+    }
+    if (
+      /^(?:speak|break|prosody|emphasis|say-as|phoneme|div|span|p|br|b|i|em|strong|script|audio)\b/i.test(
+        name
+      )
+    ) {
+      changes += 1;
+      return " ";
+    }
+    return match;
+  });
+
+  out = out.replace(/\[([^\]]*)\]/g, (match, rawInner: string) => {
+    const inner = rawInner.trim();
+    if (inner.startsWith("/")) {
+      changes += 1;
+      return " ";
+    }
+    if (SOUND_TAG_SET.has(inner)) return match;
+    const upper = inner.toUpperCase();
+    if (SOUND_TAG_SET.has(upper)) {
+      changes += 1;
+      return `[${upper}]`;
+    }
+    return match;
+  });
+
+  out = out
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([,.;!?।])/g, "$1")
+    .trim();
+
+  return { fixed: out, changes };
+}

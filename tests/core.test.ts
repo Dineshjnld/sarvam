@@ -11,7 +11,10 @@ import {
   detectTagLeaks,
 } from "../src/lib/qa/metrics";
 import { chunkExpressiveScript } from "../src/lib/tts/chunker";
-import { lintExpressiveScript } from "../src/lib/tts/tag-linter";
+import {
+  autoFixExpressiveScript,
+  lintExpressiveScript,
+} from "../src/lib/tts/tag-linter";
 import type { TelemetryRun } from "../src/lib/types";
 
 test("lintExpressiveScript validates valid expressive tags and catches errors", () => {
@@ -47,6 +50,24 @@ test("lintExpressiveScript validates valid expressive tags and catches errors", 
 
   const slashDate = lintExpressiveScript("Festival starts on 3/11 morning.", "en-IN");
   assert.ok(slashDate.issues.some((i) => i.code === "SLASH_DATE_HINT"));
+});
+
+test("autoFixExpressiveScript fixes tag casing and removes closed sound, SSML, and HTML tags", () => {
+  const dirty =
+    '<HAPPY>Welcome! [laugh] <break time="500ms"/><b>Stay</b> tuned! [/LAUGH] </Happy>';
+  const { fixed, changes } = autoFixExpressiveScript(dirty);
+  assert.ok(changes >= 5, `Expected at least 5 fixes, got ${changes}`);
+  assert.equal(fixed, "<happy>Welcome! [LAUGH] Stay tuned! </happy>");
+
+  const reLint = lintExpressiveScript(fixed, "en-IN");
+  assert.equal(reLint.valid, true);
+  assert.deepEqual(reLint.emotionTags, ["happy"]);
+  assert.deepEqual(reLint.soundTags, ["LAUGH"]);
+
+  const clean = "<whisper>Keep it quiet. [SIGH]</whisper>";
+  const unchanged = autoFixExpressiveScript(clean);
+  assert.equal(unchanged.changes, 0);
+  assert.equal(unchanged.fixed, clean);
 });
 
 test("chunkExpressiveScript splits long Indic and English lines while carrying open emotion tags", () => {
