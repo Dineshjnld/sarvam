@@ -962,7 +962,13 @@ export function DirectorStudio({
       </section>
 
       {/* Beat Editors */}
-      <div className="beat-list">
+      <div
+        id="beat-editor-section"
+        className="beat-list"
+        aria-label="Beat editor"
+        data-beat-count={beats.length}
+        style={{ scrollMarginTop: "5.5rem" }}
+      >
         {beats.map((beat, idx) => {
           const lint = lintExpressiveScript(beat.text, beat.languageCode);
           const langSpec = LANGUAGE_BY_CODE[beat.languageCode];

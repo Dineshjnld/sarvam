@@ -176,8 +176,35 @@ export function SwarManchApp() {
   const isBetaReady =
     health.hasBetaModelConfigured || settings.betaModelId.trim().length > 0;
 
+  // Expose a read-only, secret-free snapshot for browser-runtime agents.
+  useEffect(() => {
+    const snapshot = {
+      app: "SwarManch",
+      activeTab,
+      beatCount: beats.length,
+      runsCount: runs.length,
+      hasOwnKey,
+      isBetaReady,
+      demoPolicy: demoPolicy ?? null,
+      endpoints: {
+        health: "/api/health",
+        tts: "/api/tts",
+        mcp: "/api/cowork/mcp",
+        openapi: "/api/cowork/openapi.json",
+        llms: "/llms.txt",
+      },
+    };
+    (window as unknown as Record<string, unknown>).__SWARMANCH__ = snapshot;
+  }, [activeTab, beats.length, runs.length, hasOwnKey, isBetaReady, demoPolicy]);
+
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      data-swarmanch-tab={activeTab}
+      data-demo-mode={demoPolicy?.mode ?? "unknown"}
+      data-demo-remaining={demoPolicy?.remainingDemoRequests ?? ""}
+      data-has-own-key={hasOwnKey ? "true" : "false"}
+    >
       <a href="#main-heading" className="skip-link visually-hidden">
         Skip to main content
       </a>

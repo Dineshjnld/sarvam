@@ -1,0 +1,29 @@
+# SwarManch
+
+> Expressive Indian audio drama studio and automated QA lab powered by all 11 Sarvam AI products across 11 languages (English + 10 Indian languages), built for the Sarvam Year-End Hackathon (Track 9 — Beta Testers).
+
+## Live URL
+- Web App: https://swarmanch.vercel.app
+- Repository: https://github.com/Dineshjnld/sarvam
+
+## Confidentiality Note
+The unreleased early-access TTS model is referred to solely as "Sarvam's latest TTS model" and is read exclusively from `SARVAM_BETA_TTS_MODEL` on the server (or a session-only override header).
+
+## Access Policy (Public Demo vs. BYOK)
+- **Public Demo Mode (`SARVAM_DEMO_MODE=restricted`, default):**
+  - `POST /api/tts` is available with the shared server key, capped at 3 short previews/day (`<= 140` chars, `1` take, `REST` only, same-origin browser requests, `15s` cooldown).
+  - All other 14 Sarvam-backed endpoints return `403 PUBLIC_DEMO_RESTRICTED` unless a visitor supplies their own `x-sarvam-api-key` header (entered in **Settings**, stored in `sessionStorage` only).
+- **Bring Your Own Key (BYOK):**
+  - Pass `x-sarvam-api-key` (and optionally `x-sarvam-beta-model`) from **Settings** to unlock all 11 Sarvam AI products without public demo limits.
+
+## Key Endpoints
+- `GET /api/health` — Returns `{ hasServerApiKey, hasBetaModelConfigured, hasActiveApiKey, usingOwnApiKey, flashModel, demoPolicy }` (never exposes secrets).
+- `POST /api/tts` — Synthesizes expressive audio (`{ text, languageCode, speaker, targetModel, transport, takes }`).
+- `GET /api/cowork/openapi.json` — OpenAPI 3.1 spec for SwarManch tools.
+- `GET|POST /api/cowork/mcp` — Remote MCP Server (JSON-RPC 2.0) exposing free local tools (`swarmanch_lint_script`, `swarmanch_chunk_script`, `swarmanch_list_voices`) and BYOK-gated `swarmanch_synthesize_and_qa`.
+
+## Supported Languages (11)
+`en-IN`, `hi-IN`, `bn-IN`, `ta-IN`, `te-IN`, `gu-IN`, `kn-IN`, `ml-IN`, `mr-IN`, `pa-IN`, `od-IN` (automatically mapped to `or-IN` for Sarvam Dictate).
+
+## Browser-Runtime State
+The live app exposes a read-only, secret-free snapshot on `window.__SWARMANCH__` (never contains API keys or unreleased model IDs) and mirrors key state in `data-swarmanch-tab`, `data-demo-mode`, `data-demo-remaining`, and `data-has-own-key` on the root `.app-shell` element.
