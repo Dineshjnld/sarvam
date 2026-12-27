@@ -588,6 +588,31 @@ export function DirectorStudio({
 
   return (
     <div className="tab-panel-inner">
+      {/* First-Time Stranger Quick-Start */}
+      <section className="panel panel-sunken" aria-label="Quick start guide" style={{ padding: "1rem 1.25rem" }}>
+        <div className="row-between" style={{ gap: "1rem" }}>
+          <div className="row-wrap" style={{ gap: "0.75rem 1.25rem" }}>
+            <span className="badge badge-accent">Try in 30 seconds</span>
+            <span style={{ fontSize: "0.88rem", color: "var(--ink-primary)" }}>
+              <strong>1.</strong> Pick a language or scene &nbsp;→&nbsp;
+              <strong>2.</strong> Tap a tag like <code>&lt;whisper&gt;</code> or <code>[LAUGH]</code> &nbsp;→&nbsp;
+              <strong>3.</strong> Click <strong>Perform Beat</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              document
+                .getElementById("beat-editor-section")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+          >
+            Jump to Beat Editor ↓
+          </button>
+        </div>
+      </section>
+
       {/* Showcase Scenes + 11-Language Strip */}
       <section className="panel" aria-labelledby="showcase-heading">
         <div className="panel-header">
